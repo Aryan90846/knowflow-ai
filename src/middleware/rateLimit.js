@@ -52,4 +52,30 @@ const refreshLimiter = authLimiter({
   message: 'Too many refresh attempts. Please try again later.',
 });
 
-module.exports = { loginLimiter, registerLimiter, refreshLimiter };
+// Forgot-password: 5 requests per hour per IP. The abuse to stop here is
+// reset-request spam against a victim's inbox (once email exists) and
+// log flooding today. Five per hour is plenty for a legitimate user,
+// who rarely requests more than one or two.
+const forgotPasswordLimiter = authLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many password reset requests from this IP. Please try again later.',
+});
+
+// Reset-password: 10 attempts per 15 minutes per IP. Defense in depth:
+// the token itself is 512-bit random and single-use, so guessing is
+// already infeasible — this limiter exists so a token-guessing flood
+// still costs the attacker a lockout instead of unlimited free tries.
+const resetPasswordLimiter = authLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many password reset attempts. Please try again in 15 minutes.',
+});
+
+module.exports = {
+  loginLimiter,
+  registerLimiter,
+  refreshLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
+};

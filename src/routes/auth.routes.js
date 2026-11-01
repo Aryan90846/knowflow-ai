@@ -13,12 +13,16 @@ const {
   registerSchema,
   loginSchema,
   refreshSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
 } = require('../validators/auth.validator');
 const validate = require('../middleware/validate');
 const {
   loginLimiter,
   registerLimiter,
   refreshLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
 } = require('../middleware/rateLimit');
 const authenticate = require('../middleware/authenticate');
 const authController = require('../controllers/auth.controller');
@@ -40,5 +44,20 @@ router.post(
 );
 router.post('/logout', validate(refreshSchema), authController.logout);
 router.get('/me', authenticate, authController.me);
+
+// Public by design: the user is locked out, so no authenticate() here —
+// the reset token in the request body is the credential (see controller).
+router.post(
+  '/forgot-password',
+  forgotPasswordLimiter,
+  validate(forgotPasswordSchema),
+  authController.forgotPassword
+);
+router.post(
+  '/reset-password',
+  resetPasswordLimiter,
+  validate(resetPasswordSchema),
+  authController.resetPassword
+);
 
 module.exports = router;

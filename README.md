@@ -62,6 +62,25 @@ If the worker crashes, the API stays up. If traffic grows, you run more
 workers without touching the API. This separation is the core backend lesson
 of Phases 6–8.
 
+## Auth API (Phase 3)
+
+Base path: `/api/auth`. All responses are JSON: success looks like
+`{ success: true, data: {...} }`, errors like `{ success: false, message }`
+(validation errors add a `details` array with one entry per bad field).
+
+| Method & path | Auth | What it does |
+| --- | --- | --- |
+| POST /register | — | Create account, returns user + token pair (201) |
+| POST /login | — | Log in, returns user + token pair |
+| POST /refresh | — | Rotate refresh token, returns a new pair |
+| POST /logout | — | Revoke one refresh token (always 200) |
+| GET /me | Bearer access token | Current user |
+| POST /forgot-password | — | Request a reset; same 200 message whether the email exists or not. No email provider yet, so the dev-only token is logged server-side |
+| POST /reset-password | Reset token in body | Set a new password; revokes all sessions, so the user logs in again |
+
+Rate limits (per IP): login 10/15 min, register 10/hour, refresh 30/15 min,
+forgot-password 5/hour, reset-password 10/15 min.
+
 ## Gemini API key (free tier)
 
 1. Go to **https://aistudio.google.com** and sign in with your Google account.

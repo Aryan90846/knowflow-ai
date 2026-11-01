@@ -7,6 +7,9 @@
 //
 // Response shape: { success: true, data: {...} }, matching the error
 // shape ({ success: false, message }) from the central handler.
+const env = require('../config/env');
+const logger = require('../config/logger');
+const User = require('../models/User');
 const authService = require('../services/auth.service');
 const asyncHandler = require('../middleware/asyncHandler');
 
@@ -65,4 +68,50 @@ const me = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: { user: req.user } });
 });
 
-module.exports = { register, login, refresh, logout, me };
+// POST /api/auth/forgot-password — always the same 200 response, whether
+// the email exists or not. A different response for unknown emails would
+// let attackers harvest registered addresses (enumeration).
+// The existence check lives here deliberately: the approved Task 4 plan
+// keeps the service untouched, and the token logic itself still lives in
+// the service. (Moving this lookup into the service is a one-function
+// refactor if we ever want the controller thinner.)
+const forgotPassword = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  const user = await User.findOne({ email });
+  if (user) {
+    const resetToken = await authService.createPasswordResetToken(user);
+    if (env.nodeEnv !== 'production') {
+      // DEV ONLY: there is no email provider yet (later phase), so the
+      // token goes to the server console for Postman testing. In
+      // production only the event is logged — never the token — so a
+      // leaked production log cannot reset accounts.
+      logger.info(
+        `Password reset (DEV ONLY) for ${email}: use this token in ` +
+          `POST /api/auth/reset-password: ${resetToken}`
+      );
+    } else {
+      logger.info({ email }, 'Password reset requested');
+    }
+  }
+  // Same message in both cases — and the token is NEVER in the response.
+  res.status(200).json({
+    success: true,
+    message: 'If an account exists for this email, a password reset link has been sent.',
+  });
+});
+
+// POST /api/auth/reset-password — public by design: the user is locked out,
+// so there is no access token to authenticate with. The reset token IS
+// the credential. On success all sessions are revoked (inside the
+// service), so the response is a message only — returning a user object
+// here could imply a session exists, but none does until the user logs
+// in again with the new password.
+const resetPassword = asyncHandler(async (req, res) => {
+  await authService.resetPasswordWithToken(req.body.token, req.body.password);
+  res.status(200).json({
+    success: true,
+    message: 'Password reset successful. Please log in with your new password.',
+  });
+});
+
+module.exports = { register, login, refresh, logout, me, forgotPassword, resetPassword };
