@@ -6,6 +6,7 @@ const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const env = require('./config/env');
+const authRoutes = require('./routes/auth.routes');
 
 const app = express();
 
@@ -29,6 +30,9 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Auth API (Phase 3). Mounted before the 404 handler so its routes resolve.
+app.use('/api/auth', authRoutes);
+
 // 404 for unknown routes (must come after all real routes).
 app.use((req, res) => {
   res.status(404).json({
@@ -47,6 +51,9 @@ app.use((err, req, res, next) => {
     success: false,
     // Never leak internal details (stack traces, driver errors) to clients.
     message: status === 500 ? 'Internal server error' : err.message,
+    // Field-level validation details ride along on 4xx errors only;
+    // 500s never expose internals.
+    ...(err.details && status !== 500 ? { details: err.details } : {}),
   });
 });
 
