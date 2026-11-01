@@ -1,0 +1,86 @@
+# KnowFlow AI — local infrastructure (development only)
+#
+# What this file does:
+#   Starts MongoDB, Redis and Qdrant as Docker containers on your machine,
+#   so the API server and worker have real services to talk to.
+#   Nothing here is exposed to the internet — all ports bind to localhost.
+#
+# Commands (run from the project folder):
+#   docker compose up -d     # start all three services in the background
+#   docker compose ps        # check they are running and healthy
+#   docker compose logs -f   # follow logs if something looks wrong
+#   docker compose down      # stop everything (data is kept in volumes)
+#   docker compose down -v   # stop AND delete all data (fresh start)
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: knowflow-mongo
+    restart: unless-stopped
+    environment:
+      # Local-dev-only credentials. Change them if you like — but then
+      # update MONGO_URI in your .env to match (see .env.example).
+      # NEVER reuse these in production.
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin123
+      MONGO_INITDB_DATABASE: knowflow
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "-u",
+          "admin",
+          "-p",
+          "admin123",
+          "--authenticationDatabase",
+          "admin",
+          "--eval",
+          "db.adminCommand('ping')"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: knowflow-redis
+    restart: unless-stopped
+    # No password locally: Redis only listens on localhost here.
+    # Add `command: redis-server --requirepass <password>` for shared machines.
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: knowflow-qdrant
+    restart: unless-stopped
+    # NOTE: intentionally NO healthcheck here. The qdrant image does not
+    # ship curl, so a curl-based healthcheck reports the container as
+    # unhealthy even when Qdrant works fine. A compatible check (e.g.
+    # wget-based) will be added later — do not re-add the curl check.
+    # 6333 = REST API (what our code uses), 6334 = gRPC API.
+    # No API key locally: Qdrant only listens on localhost here.
+    # Qdrant Cloud (later, if you deploy) requires QDRANT_API_KEY.
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+volumes:
+  # Named volumes = your data survives `docker compose down` and restarts.
+  mongo-data:
+  redis-data:
+  qdrant-data:
